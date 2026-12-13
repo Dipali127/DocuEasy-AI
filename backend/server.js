@@ -18,7 +18,7 @@ app.use(express.json());
 const route = require('./routes/router');
 app.use('/api/documents', route);
 
-// Error handling middleware — must come after routes
+// Global error handling middleware — must come after routes
 const errorMiddleware = require('./middleware/errorMiddleware');
 app.use(errorMiddleware);
 
