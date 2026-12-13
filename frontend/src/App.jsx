@@ -81,7 +81,7 @@ function App() {
       formData.append("language", selectedLanguage);
 
       const response = await fetch(
-        "http://localhost:3000/api/documents/analyze",
+        "https://docueasy-ai-backend.onrender.com/api/documents/analyze",
         {
           method: "POST",
           body: formData,
