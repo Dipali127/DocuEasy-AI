@@ -6,15 +6,34 @@ import "./App.css";
 function App() {
   const [file, setFile] = useState(null);
   const [language, setLanguage] = useState("English");
+  const [analysisLanguage, setAnalysisLanguage] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [analysis, setAnalysis] = useState("");
 
+  // Voice-related states
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
+  const [voiceError, setVoiceError] = useState("");
+
+  // Stop any ongoing speech
+  const stopSpeech = () => {
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+
+    setIsSpeaking(false);
+    setIsPaused(false);
+  };
+
   const handleFileChange = (event) => {
     const selectedFile = event.target.files[0];
 
+    stopSpeech();
+    setVoiceError("");
     setError("");
     setAnalysis("");
+    setAnalysisLanguage("");
     setFile(null);
 
     if (!selectedFile) return;
@@ -47,14 +66,19 @@ function App() {
     }
 
     try {
+      stopSpeech();
+      setVoiceError("");
       setLoading(true);
       setError("");
       setAnalysis("");
+      setAnalysisLanguage("");
+
+      const selectedLanguage = language.trim();
 
       const formData = new FormData();
 
       formData.append("document", file);
-      formData.append("language", language.trim());
+      formData.append("language", selectedLanguage);
 
       const response = await fetch(
         "http://localhost:3000/api/documents/analyze",
@@ -77,6 +101,7 @@ function App() {
       }
 
       setAnalysis(data.analysis);
+      setAnalysisLanguage(selectedLanguage);
 
     } catch (error) {
       setError(
@@ -86,6 +111,152 @@ function App() {
     } finally {
       setLoading(false);
     }
+  };
+
+  // Read the AI-generated explanation aloud
+  const handleSpeak = () => {
+    if (!analysis) return;
+
+    setVoiceError("");
+
+    if (!("speechSynthesis" in window)) {
+      setVoiceError("Your browser does not support text-to-speech.");
+      return;
+    }
+
+    // Stop previous speech before starting again
+    window.speechSynthesis.cancel();
+
+    // Remove Markdown formatting before speaking
+    const plainText = analysis
+      .replace(/```[\s\S]*?```/g, " ")
+      .replace(/!\[.*?\]\(.*?\)/g, " ")
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+      .replace(/^#{1,6}\s*/gm, "")
+      .replace(/^\s*[-*+]\s+/gm, "")
+      .replace(/^\s*\d+\.\s+/gm, "")
+      .replace(/[*_~`>]/g, "")
+      .replace(/\n{2,}/g, ". ")
+      .trim();
+
+    if (!plainText) {
+      setVoiceError("There is no readable text to play.");
+      return;
+    }
+
+    // Map language names to speech language codes
+    const languageMap = {
+      english: "en-IN",
+
+      // 22 Scheduled Indian languages
+      assamese: "as-IN",
+      bengali: "bn-IN",
+      bodo: "brx-IN",
+      dogri: "doi-IN",
+      gujarati: "gu-IN",
+      hindi: "hi-IN",
+      kannada: "kn-IN",
+      kashmiri: "ks-IN",
+      konkani: "kok-IN",
+      maithili: "mai-IN",
+      malayalam: "ml-IN",
+      manipuri: "mni-IN",
+      marathi: "mr-IN",
+      nepali: "ne-IN",
+      odia: "or-IN",
+      punjabi: "pa-IN",
+      sanskrit: "sa-IN",
+      santali: "sat-IN",
+      sindhi: "sd-IN",
+      tamil: "ta-IN",
+      telugu: "te-IN",
+      urdu: "ur-IN",
+    };
+
+    // Use the language selected during successful analysis
+    const selectedLanguage =
+      languageMap[analysisLanguage.trim().toLowerCase()];
+
+    if (!selectedLanguage) {
+      setVoiceError(
+        "Please enter a language supported by DocuEasy AI."
+      );
+      return;
+    }
+
+    // Get the latest available browser voices
+    const voices = window.speechSynthesis.getVoices();
+
+    if (voices.length === 0) {
+      setVoiceError(
+        "Browser voices are not loaded yet. Please try again in a moment."
+      );
+      return;
+    }
+
+    // Find an exact language match first
+    const selectedVoice =
+      voices.find(
+        (voice) =>
+          voice.lang.toLowerCase() === selectedLanguage.toLowerCase()
+      ) ||
+      // Otherwise, check for a matching base language code
+      voices.find(
+        (voice) =>
+          voice.lang.toLowerCase().split("-")[0] ===
+          selectedLanguage.toLowerCase().split("-")[0]
+      );
+
+    // Check whether the selected language is available
+    if (!selectedVoice) {
+      setVoiceError(
+        `${analysisLanguage} voice playback is not available on your device. You can still read the explanation above.`
+      );
+      return;
+    }
+
+    const utterance = new SpeechSynthesisUtterance(plainText);
+
+    utterance.voice = selectedVoice;
+    utterance.lang = selectedVoice.lang;
+
+    utterance.onstart = () => {
+      setIsSpeaking(true);
+      setIsPaused(false);
+    };
+
+    utterance.onend = () => {
+      setIsSpeaking(false);
+      setIsPaused(false);
+    };
+
+    utterance.onerror = (event) => {
+      setIsSpeaking(false);
+      setIsPaused(false);
+
+      if (event.error !== "canceled" && event.error !== "interrupted") {
+        setVoiceError("Unable to play the explanation. Please try again.");
+      }
+    };
+
+    window.speechSynthesis.speak(utterance);
+  };
+
+  // Pause speech
+  const handlePause = () => {
+    window.speechSynthesis.pause();
+    setIsPaused(true);
+  };
+
+  // Resume paused speech
+  const handleResume = () => {
+    window.speechSynthesis.resume();
+    setIsPaused(false);
+  };
+
+  // Stop speech
+  const handleStop = () => {
+    stopSpeech();
   };
 
   return (
@@ -160,9 +331,12 @@ function App() {
               <button
                 className="remove-file"
                 onClick={() => {
+                  stopSpeech();
+                  setVoiceError("");
                   setFile(null);
                   setError("");
                   setAnalysis("");
+                  setAnalysisLanguage("");
 
                   document.getElementById("document-upload").value = "";
                 }}
@@ -216,6 +390,45 @@ function App() {
               <ReactMarkdown>
                 {analysis}
               </ReactMarkdown>
+            </div>
+
+            {/* Voice controls */}
+            <div className="voice-controls">
+              <h3>🔊 Listen to Explanation</h3>
+
+              <p>
+                Listen to your document explanation in your preferred language.
+              </p>
+
+              <div className="voice-buttons">
+                <button
+                  className="voice-button"
+                  onClick={handleSpeak}
+                  disabled={isSpeaking && !isPaused}
+                >
+                  ▶ Play
+                </button>
+
+                <button
+                  className="voice-button"
+                  onClick={isPaused ? handleResume : handlePause}
+                  disabled={!isSpeaking}
+                >
+                  {isPaused ? "▶ Resume" : "⏸ Pause"}
+                </button>
+
+                <button
+                  className="voice-button"
+                  onClick={handleStop}
+                  disabled={!isSpeaking}
+                >
+                  ■ Stop
+                </button>
+              </div>
+
+              {voiceError && (
+                <p className="error-message">{voiceError}</p>
+              )}
             </div>
           </section>
         )}
