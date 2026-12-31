@@ -51,6 +51,15 @@ function App() {
       return;
     }
 
+    // Validate file size (maximum 10 MB)
+    const maxFileSize = 10 * 1024 * 1024;
+
+    if (selectedFile.size > maxFileSize) {
+      setError("File size must not exceed 10 MB.");
+      event.target.value = "";
+      return;
+    }
+
     setFile(selectedFile);
   };
 
@@ -88,7 +97,15 @@ function App() {
         }
       );
 
-      const data = await response.json();
+      let data;
+
+      try {
+        data = await response.json();
+      } catch {
+        throw new Error(
+          "Unable to process the server response. Please try again."
+        );
+      }
 
       if (!response.ok || !data.success) {
         throw new Error(
@@ -304,7 +321,7 @@ function App() {
             <p>Click to browse files from your device</p>
 
             <span className="file-formats">
-              PDF, JPG, PNG or WebP
+              PDF, JPG, PNG or WebP (Maximum size: 10 MB)
             </span>
 
             <input
