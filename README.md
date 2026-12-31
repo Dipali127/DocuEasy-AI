@@ -9,7 +9,6 @@ It also includes a text-to-speech feature that reads the generated explanation a
 ## Live Demo
 
 - **Live Application:** https://docueasy-ai-frontend.onrender.com
-- **GitHub Repository:** https://github.com/Dipali127/DocuEasy-AI
 
 ## Problem Statement
 
