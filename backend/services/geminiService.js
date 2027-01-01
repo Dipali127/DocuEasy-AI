@@ -86,6 +86,10 @@ Return the complete explanation in ${language}.
     ]
   });
 
+  if (!response.text) {
+    throw new Error('Gemini returned an empty response.');
+  }
+
   return response.text;
 };
 
